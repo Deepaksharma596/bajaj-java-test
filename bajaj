@@ -1,0 +1,153 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 
+         http://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.example</groupId>
+    <artifactId>demo</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <packaging>jar</packaging>
+
+    <name>demo</name>
+    <description>Spring Boot Java Qualifier App</description>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.3.3</version>
+        <relativePath/>
+    </parent>
+
+    <properties>
+        <java.version>17</java.version>
+    </properties>
+
+    <dependencies>
+        <!-- Spring Boot Web -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+
+        <!-- JSON Handling -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+
+        <!-- JWT (for Authorization header, optional but safe) -->
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-api</artifactId>
+            <version>0.11.5</version>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-impl</artifactId>
+            <version>0.11.5</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-jackson</artifactId>
+            <version>0.11.5</version>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Test -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>
+
+
+
+package com.example.demo;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.http.*;
+import org.springframework.web.client.RestTemplate;
+import java.util.*;
+
+@SpringBootApplication
+public class DemoApplication implements CommandLineRunner {
+
+    public static void main(String[] args) {
+        SpringApplication.run(DemoApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) {
+        RestTemplate restTemplate = new RestTemplate();
+
+        try {
+            // 1. Call generateWebhook API
+            String url = "https://bfhldevapigw.healthrx.co.in/hiring/generateWebhook/JAVA";
+            Map<String, String> body = new HashMap<>();
+            body.put("name", "Deepak Kumar Sharma");   // your name
+            body.put("regNo", "REG12347");             // your regNo (odd → Question 1)
+            body.put("email", "dipak6541.6615@gmail.com"); // your email
+
+            ResponseEntity<Map> response = restTemplate.postForEntity(url, body, Map.class);
+            Map<String, String> respBody = response.getBody();
+
+            if (respBody == null) {
+                System.out.println("❌ No response from API");
+                return;
+            }
+
+            String webhook = respBody.get("webhook");
+            String accessToken = respBody.get("accessToken");
+
+            System.out.println("✅ Webhook: " + webhook);
+            System.out.println("✅ Token: " + accessToken);
+
+            // 2. Final SQL query solution
+            String finalQuery =
+                    "SELECT p.AMOUNT AS SALARY, " +
+                    "CONCAT(e.FIRST_NAME, ' ', e.LAST_NAME) AS NAME, " +
+                    "TIMESTAMPDIFF(YEAR, e.DOB, CURDATE()) AS AGE, " +
+                    "d.DEPARTMENT_NAME " +
+                    "FROM PAYMENTS p " +
+                    "JOIN EMPLOYEE e ON p.EMP_ID = e.EMP_ID " +
+                    "JOIN DEPARTMENT d ON e.DEPARTMENT = d.DEPARTMENT_ID " +
+                    "WHERE DAY(p.PAYMENT_TIME) <> 1 " +
+                    "ORDER BY p.AMOUNT DESC " +
+                    "LIMIT 1;";
+
+            // 3. Submit SQL query to webhook
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.setBearerAuth(accessToken);
+
+            Map<String, String> answer = new HashMap<>();
+            answer.put("finalQuery", finalQuery);
+
+            HttpEntity<Map<String, String>> entity = new HttpEntity<>(answer, headers);
+            restTemplate.postForEntity(webhook, entity, String.class);
+
+            System.out.println("🎉 Final SQL query submitted successfully!");
+
+        } catch (Exception e) {
+            e.printStackTrace();
+            System.out.println("❌ Error in process: " + e.getMessage());
+        }
+    }
+}
